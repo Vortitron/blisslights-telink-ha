@@ -85,6 +85,9 @@ class TelinkClient:
         self.mesh_name = mesh_name
         self.password = password
         self._lock = asyncio.Lock()
+        # Laser/rotation choices, kept over whatever a scene sets until a new scene
+        # is picked. shortcut: in memory only, persist if HA restarts lose too much.
+        self.overrides: dict[str, int] = {}
         self._mac_le = mac_le_from_address(address)
         self._client: BleakClient | None = None
         self._session_key: bytes | None = None
@@ -387,7 +390,13 @@ class BlissLightsEntity(CoordinatorEntity):
         channels = {key: data.get(key, 0) for key in CHANNELS}
         channels.update(changes)
         params = bytes([FULL_CONTROL] + [channels[key] for key in CHANNELS])
-        await self._send(params, **channels)
+        # Show it before sending, so a second press builds on this one.
+        self.coordinator.async_set_updated_data({**data, **channels})
+        try:
+            await self._send(params, **channels)
+        except UpdateFailed:
+            await self.coordinator.async_request_refresh()
+            raise
 
     async def _assume(self, **updates: Any) -> None:
         """Show the expected result of commands just sent; a refresh confirms it."""

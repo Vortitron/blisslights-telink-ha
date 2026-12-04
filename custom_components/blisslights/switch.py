@@ -20,6 +20,7 @@ async def async_setup_entry(
     async_add_entities(
         [
             BlissRotationSwitch(data["coordinator"], entry, data["client"]),
+            BlissLaserSwitch(data["coordinator"], entry, data["client"]),
             BlissFadingSwitch(data["coordinator"], entry, data["client"]),
         ]
     )
@@ -33,6 +34,7 @@ class BlissChannelSwitch(BlissLightsEntity, SwitchEntity):
     """
 
     _channel: str
+    _keep = False  # remember the choice across off/on until a new scene
 
     @property
     def is_on(self) -> bool:
@@ -42,19 +44,35 @@ class BlissChannelSwitch(BlissLightsEntity, SwitchEntity):
         return 255
 
     async def async_turn_on(self, **kwargs) -> None:
-        await self._set_channels(**{self._channel: self._on_value()})
+        await self._choose(self._on_value())
 
     async def async_turn_off(self, **kwargs) -> None:
-        await self._set_channels(**{self._channel: 0})
+        await self._choose(0)
+
+    async def _choose(self, value: int) -> None:
+        if self._keep:  # recorded even while off, applied at the next power-on
+            self._client.overrides[self._channel] = value
+        await self._set_channels(**{self._channel: value})
 
 
 class BlissRotationSwitch(BlissChannelSwitch):
     """Laser rotation: the motor byte (0-255 speed slider in the app)."""
 
     _channel = "motor"
+    _keep = True
 
     def __init__(self, coordinator, entry, client):
         super().__init__(coordinator, entry, client, kind="rotation", name_suffix="Rotation")
+
+
+class BlissLaserSwitch(BlissChannelSwitch):
+    """The app's "Laser" checkbox: the laser byte, 255 or 0."""
+
+    _channel = "laser"
+    _keep = True
+
+    def __init__(self, coordinator, entry, client):
+        super().__init__(coordinator, entry, client, kind="laser", name_suffix="Laser")
 
 
 class BlissFadingSwitch(BlissChannelSwitch):

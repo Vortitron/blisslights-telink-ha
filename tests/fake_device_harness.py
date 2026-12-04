@@ -82,7 +82,7 @@ import blisslights  # noqa: E402
 from blisslights import TelinkClient  # noqa: E402
 from blisslights import const, telink_protocol as tp  # noqa: E402
 from blisslights.light import BlissLight, bright_from_ha, bright_to_ha  # noqa: E402
-from blisslights.switch import BlissFadingSwitch, BlissRotationSwitch  # noqa: E402
+from blisslights.switch import BlissFadingSwitch, BlissLaserSwitch, BlissRotationSwitch  # noqa: E402
 from blisslights.select import BlissSceneSelect  # noqa: E402
 
 const.IDLE_DISCONNECT_SECONDS = 0.5
@@ -305,6 +305,7 @@ async def main():
 
     # 3b. Off, then turn on with a brightness: powered on, then set.
     await light.async_turn_off()
+    client.overrides.clear()  # kept choices add a read; covered in 10b
     assert not DEVICE.on
     DEVICE.commands.clear()
     await light.async_turn_on(brightness=255)
@@ -393,6 +394,33 @@ async def main():
     assert DEVICE.on
     await client.async_close()
     print("off-while-off ok")
+
+    # 10b. Laser/rotation choices survive off and on (power-on reloads the
+    #      scene's channels on the real device); a new scene replaces them.
+    DEVICE = FakeDevice()
+    client = TelinkClient(hass, ADDRESS, MESH, PWD)
+    coord = FakeCoordinator(client)
+    await coord.refresh()
+    light = BlissLight(coord, entry, client)
+    laser = BlissLaserSwitch(coord, entry, client)
+    rot = BlissRotationSwitch(coord, entry, client)
+    await asyncio.gather(laser.async_turn_off(), rot.async_turn_off())
+    assert DEVICE.ch["laser"] == 0 and DEVICE.ch["motor"] == 0, DEVICE.ch
+    await light.async_turn_off()
+    DEVICE.ch.update(SCENE_PRESETS[1])  # power-on loads the scene again
+    await light.async_turn_on()
+    assert DEVICE.on and DEVICE.ch["laser"] == 0 and DEVICE.ch["motor"] == 0, DEVICE.ch
+    assert not laser.is_on and not rot.is_on and light.is_on
+    # choice made while off is applied at power-on
+    await light.async_turn_off()
+    await laser.async_turn_on()
+    DEVICE.ch["laser"] = 0
+    await light.async_turn_on()
+    assert DEVICE.ch["laser"] == 255, DEVICE.ch
+    await BlissSceneSelect(coord, entry, client).async_select_option("Ocean")
+    assert not client.overrides
+    await client.async_close()
+    print("kept-choices ok")
 
     # 11. Night button: on at 50% in "Stars against nebula", fading off.
     #     Start from the Fading scene (fading on), off.
