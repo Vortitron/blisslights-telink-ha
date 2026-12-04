@@ -52,4 +52,5 @@ class BlissSceneSelect(BlissLightsEntity, SelectEntity):
             else:
                 return
         # {0x41, sceneId, 0x00} switches the scene (and powers on).
+        self._client.overrides.clear()  # a new scene brings its own settings
         await self._send(bytes([POWER, scene_id & 0xFF, 0x00]), last_scene=scene_id)

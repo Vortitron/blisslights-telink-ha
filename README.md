@@ -21,6 +21,7 @@ app. Full protocol writeup: **[PROTOCOL.md](PROTOCOL.md)**.
 | `light.blisslights` | `light` | on/off, brightness (Low / Medium / High), RGB color, scene as effect |
 | `select.blisslights_scene` | `select` | the 9 built-in scenes + 10 DIY slots (+ off) |
 | `switch.blisslights_rotation` | `switch` | laser motor (rotation) on/off |
+| `switch.blisslights_laser` | `switch` | the app's Laser checkbox on/off |
 | `switch.blisslights_fading` | `switch` | the app's Fading (breathing) toggle on/off |
 
 State is polled every 2 minutes. A logged-in BLE connection is reused for
@@ -80,6 +81,10 @@ Or manually: copy `custom_components/blisslights/` into your
 - **Fading switch**: the app's Fading (breathing) toggle, the `breathe`
   channel. Turning it back on restores the last speed seen. Rotation and
   Fading only act while the projector is lit.
+- **Laser switch**: the app's Laser checkbox, the `laser` channel (255 or 0).
+- **Kept choices**: Laser and Rotation choices are put back after power-on
+  until a scene is picked. One made while the projector is off applies at the
+  next power-on. They are forgotten when Home Assistant restarts.
 
 `tests/fake_device_harness.py` runs the client and entities against a fake
 Telink device (real crypto on both ends, HA and bleak stubbed):

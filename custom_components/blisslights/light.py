@@ -119,7 +119,10 @@ class BlissLight(BlissLightsEntity, LightEntity):
         brightness = kwargs.get(ATTR_BRIGHTNESS)
         rgb = kwargs.get(ATTR_RGB_COLOR)
         scene_id = SCENE_IDS.get(kwargs.get(ATTR_EFFECT))
-        set_values = brightness is not None or rgb is not None
+        if scene_id is not None:
+            self._client.overrides.clear()  # a new scene brings its own settings
+        keep = dict(self._client.overrides)
+        set_values = brightness is not None or rgb is not None or bool(keep)
         updates: dict[str, Any] = {}
         if self.is_on:
             channels = self._lit_channels()
@@ -129,6 +132,8 @@ class BlissLight(BlissLightsEntity, LightEntity):
         else:
             # 0x47 sets the values but does not power the projector on.
             channels = await self._power_on()
+            if keep:  # start from what it really lit with, not what HA remembers
+                channels = await self._client.read_lit_channels() or channels
         if scene_id is not None:
             # The scene brings its own channels, so switch first, read them
             # back, then apply any brightness or colour on top.
@@ -148,6 +153,7 @@ class BlissLight(BlissLightsEntity, LightEntity):
             _LOGGER.warning("Sky Lite channels unknown after power-on; brightness not set")
             await self._assume(**updates)
             return
+        channels.update(keep)
         params = bytes([FULL_CONTROL] + [channels.get(key, 0) for key in CHANNELS])
         await self._send(params, **updates, **channels)
 
